@@ -8,7 +8,7 @@ export class AppConfigService {
   private readonly httpClient = inject(HttpClient);
 
   private config: AppConfig = {
-    apiGatewayBaseUrl: 'http://localhost:5100',
+    apiGatewayBaseUrl: 'https://fjob-api.minhthu18.id.vn',
     appName: 'FJob Search',
     renderingMode: 'angular-standalone-spa'
   };
@@ -18,7 +18,7 @@ export class AppConfigService {
       this.config = await firstValueFrom(this.httpClient.get<AppConfig>('/api/config'));
     } catch {
       this.config = {
-        apiGatewayBaseUrl: 'http://localhost:5100',
+        apiGatewayBaseUrl: 'https://fjob-api.minhthu18.id.vn',
         appName: 'FJob Search',
         renderingMode: 'angular-standalone-spa'
       };

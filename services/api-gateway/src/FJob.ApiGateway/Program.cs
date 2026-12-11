@@ -83,7 +83,9 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policyBuilder =>
         policyBuilder
-            .WithOrigins("http://localhost:5105")
+            .WithOrigins(
+                "http://localhost:5105",
+                "https://fjob-frontend.vercel.app")
             .AllowAnyMethod()
             .AllowAnyHeader()
             .AllowCredentials());

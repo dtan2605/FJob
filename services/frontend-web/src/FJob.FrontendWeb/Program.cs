@@ -174,7 +174,7 @@ app.Run();
 
 static string BuildContentSecurityPolicy(string apiGatewayBaseUrl)
 {
-    var connectSources = new List<string> { "'self'", "http://localhost:5100" };
+    var connectSources = new List<string> { "'self'", "https://fjob-api.minhthu18.id.vn" };
     if (Uri.TryCreate(apiGatewayBaseUrl, UriKind.Absolute, out var gatewayUri))
     {
         connectSources.Add($"{gatewayUri.Scheme}://{gatewayUri.Authority}");
