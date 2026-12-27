@@ -6,10 +6,10 @@ import { RegisterPageComponent } from './pages/register-page.component';
 import { CvPageComponent } from './pages/cv-page.component';
 
 export const appRoutes: Routes = [
-  { path: '', component: HomePageComponent, title: 'FJob | Trang chủ' },
-  { path: 'viec-lam', component: JobsPageComponent, title: 'FJob | Tìm việc làm' },
-  { path: 'cv', component: CvPageComponent, title: 'FJob | CV của tôi' },
-  { path: 'dang-nhap', component: LoginPageComponent, title: 'FJob | Đăng nhập' },
-  { path: 'dang-ky', component: RegisterPageComponent, title: 'FJob | Đăng ký' },
+  { path: '', component: HomePageComponent, title: 'FJob — Việc làm công nghệ tổng hợp' },
+  { path: 'viec-lam', component: JobsPageComponent, title: 'Tìm việc — FJob' },
+  { path: 'cv', component: CvPageComponent, title: 'CV của bạn — FJob' },
+  { path: 'dang-nhap', component: LoginPageComponent, title: 'Đăng nhập — FJob' },
+  { path: 'dang-ky', component: RegisterPageComponent, title: 'Tạo tài khoản — FJob' },
   { path: '**', redirectTo: '' }
 ];

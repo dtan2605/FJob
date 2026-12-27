@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const port = Number(process.env['PORT'] ?? 8080);
 const appName = process.env['APP_NAME'] ?? 'FJob Tìm việc';
-const publicApiGatewayBaseUrl = process.env['PUBLIC_API_GATEWAY_BASE_URL'] ?? 'http://localhost:5100';
+const publicApiGatewayBaseUrl = process.env['PUBLIC_API_GATEWAY_BASE_URL'] ?? 'https://fjob-api.minhthu18.id.vn';
 const internalApiGatewayBaseUrl = process.env['INTERNAL_API_GATEWAY_BASE_URL'] ?? 'http://api-gateway:8080';
 const browserDistFolder = join(import.meta.dirname, '../browser');
 

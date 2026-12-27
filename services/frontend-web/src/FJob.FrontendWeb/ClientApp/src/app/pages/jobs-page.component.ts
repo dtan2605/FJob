@@ -1,17 +1,15 @@
-import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
 import {
   CvAdviceResponse,
   DEFAULT_PAGE_SIZE,
   MAX_CRAWL_PAGES,
   MIN_CRAWL_PAGES,
-  ReadinessState,
   SearchQueryState,
   SearchResultsState,
-  SearchResultItem,
-  StatusState
+  SearchResultItem
 } from '../models';
 import { SearchService } from '../services/search.service';
 import { AppConfigService } from '../services/app-config.service';
@@ -20,266 +18,405 @@ import { CvAdviceService } from '../services/cv-advice.service';
 import { AuthService } from '../services/auth.service';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { absoluteDate, formatSalary, relativeDate } from '../format';
+
+interface SourceOption {
+  value: string;
+  label: string;
+}
 
 @Component({
   selector: 'app-jobs-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink],
   template: `
-    <section class="page-section search-shell">
-      <aside class="luxury-panel filter-column">
-        <div class="section-heading">
-          <p class="eyebrow">Trợ lý truy vấn</p>
-          <h1>Khám phá cơ hội</h1>
-          <p class="section-note">Tùy chỉnh truy vấn, số trang crawl và sắp xếp để tìm việc nhanh, chính xác và cá tính.</p>
-        </div>
-        <form class="stack-form" (ngSubmit)="handleSubmit()">
-          <label class="field">
-            <span>Từ khóa</span>
-            <input name="keyword" [(ngModel)]="query.keyword" placeholder="Ví dụ: python intern, .NET intern">
+    <header class="fj-page-head">
+      <div class="fj-page-head__main">
+        <p class="fj-kicker">Tìm kiếm</p>
+        <h1 class="fj-page-title">Việc làm</h1>
+        <p class="fj-lede">
+          Lọc theo vị trí, địa điểm, mức lương và kỹ năng. Mỗi tin đều dẫn về bài đăng gốc để bạn ứng tuyển
+          trực tiếp.
+        </p>
+      </div>
+    </header>
+
+    <div class="fj-jobs-layout">
+      <aside class="fj-rail">
+        <form class="fj-filters" (ngSubmit)="handleSubmit()">
+          <div class="fj-filters__head">
+            <span class="fj-filters__title">Bộ lọc</span>
+            <button class="fj-linkbtn" type="button" (click)="resetFilters()">Xoá bộ lọc</button>
+          </div>
+
+          <label class="fj-field">
+            <span class="fj-label">Từ khoá</span>
+            <input
+              class="fj-input"
+              name="keyword"
+              [(ngModel)]="query.keyword"
+              placeholder=".NET, React, intern…">
           </label>
 
-          <label class="field">
-            <span>Địa điểm</span>
-            <input name="location" [(ngModel)]="query.location" placeholder="Hà Nội, Thành phố Hồ Chí Minh">
+          <label class="fj-field">
+            <span class="fj-label">Địa điểm</span>
+            <input
+              class="fj-input"
+              name="location"
+              [(ngModel)]="query.location"
+              placeholder="Hà Nội, Đà Nẵng…">
           </label>
 
-          <label class="field">
-            <span>Thẻ kỹ năng</span>
-            <input name="tagsText" [(ngModel)]="query.tagsText" placeholder="python, intern, backend">
+          <label class="fj-field">
+            <span class="fj-label">Kỹ năng</span>
+            <input
+              class="fj-input"
+              name="tagsText"
+              [(ngModel)]="query.tagsText"
+              placeholder="dotnet, java, angular">
           </label>
 
-          <label class="field">
-            <span>Nguồn dữ liệu</span>
-            <input name="sourcesText" [(ngModel)]="query.sourcesText" placeholder="TopCV, Indeed, Vieclam24h, Careerviet">
-          </label>
-
-          <label class="field">
-            <span>Số trang crawl</span>
-            <div class="range-wrap">
-              <input type="range" name="maxPages" [min]="minCrawlPages" [max]="maxCrawlPages" [(ngModel)]="query.maxPages">
-              <div class="range-caption">
-                <strong>{{ query.maxPages }} trang</strong>
-                <span>Giảm số trang để phản hồi nhanh hơn, tăng số trang để phủ dữ liệu rộng hơn.</span>
-              </div>
+          <div class="fj-field">
+            <span class="fj-label">Nguồn</span>
+            <div class="fj-checks">
+              @for (source of sourceOptions; track source.value) {
+                <label class="fj-check">
+                  <input
+                    type="checkbox"
+                    [checked]="hasSource(source.value)"
+                    (change)="toggleSource(source.value)">
+                  <span>{{ source.label }}</span>
+                </label>
+              }
             </div>
-          </label>
+          </div>
 
-          <div class="form-grid">
-            <label class="field">
-              <span>Lương từ (triệu)</span>
-              <input type="number" min="0" step="1" name="salaryMin" [(ngModel)]="query.salaryMin">
+          <div class="fj-grid-2">
+            <label class="fj-field">
+              <span class="fj-label">Lương từ (triệu)</span>
+              <input class="fj-input" type="number" min="0" step="1" name="salaryMin" [(ngModel)]="query.salaryMin">
             </label>
 
-            <label class="field">
-              <span>Lương đến (triệu)</span>
-              <input type="number" min="0" step="1" name="salaryMax" [(ngModel)]="query.salaryMax">
+            <label class="fj-field">
+              <span class="fj-label">Lương đến (triệu)</span>
+              <input class="fj-input" type="number" min="0" step="1" name="salaryMax" [(ngModel)]="query.salaryMax">
             </label>
           </div>
 
-          <div class="form-grid">
-            <label class="field">
-              <span>Thời gian đăng</span>
-              <select name="postedWithinDays" [(ngModel)]="query.postedWithinDays">
-                <option value="">Tất cả</option>
-                <option value="7">Trong 7 ngày</option>
-                <option value="14">Trong 14 ngày</option>
-                <option value="30">Trong 30 ngày</option>
-              </select>
-            </label>
+          <label class="fj-field">
+            <span class="fj-label">Ngày đăng</span>
+            <select class="fj-select" name="postedWithinDays" [(ngModel)]="query.postedWithinDays">
+              <option value="">Mọi lúc</option>
+              <option value="7">7 ngày gần nhất</option>
+              <option value="14">14 ngày gần nhất</option>
+              <option value="30">30 ngày gần nhất</option>
+            </select>
+          </label>
 
-            <label class="field">
-              <span>Sắp xếp</span>
-              <select name="sortBy" [(ngModel)]="query.sortBy">
-                <option value="relevance">Liên quan</option>
-                <option value="recent">Mới nhất</option>
-              </select>
-            </label>
+          <div class="fj-filters__actions">
+            <button class="fj-btn fj-btn--primary fj-btn--block" type="submit" [disabled]="isLoading">
+              {{ isLoading ? 'Đang tìm…' : 'Tìm việc' }}
+            </button>
+            <button class="fj-btn fj-btn--block" type="button" (click)="handleAddFilter()" [disabled]="isLoading">
+              Chỉ lọc dữ liệu đã có
+            </button>
+            <span class="fj-hint">
+              “Tìm việc” lấy thêm tin mới từ các nguồn nên mất vài giây. “Chỉ lọc” tìm ngay trong dữ liệu
+              FJob đã thu thập.
+            </span>
           </div>
 
-          <div class="luxury-panel cv-panel">
-            <div class="section-heading section-heading-compact">
-              <p class="eyebrow">CV matching</p>
-              <h2>So sánh CV với việc làm</h2>
-              <p class="section-note">Nhập CV một lần để hệ thống tính tỷ lệ phù hợp và đưa ra góp ý cải thiện cho từng công việc.</p>
-            </div>
-
-            <ng-container *ngIf="authService.isAuthenticated(); else jobsLoginCTA">
-              <label class="field">
-                <span>Tải lên CV</span>
-                <input type="file" accept=".txt,.md,.html,.htm,.json,.rtf,.docx,.pdf" (change)="handleCvFileChange($event)">
+          <details class="fj-details">
+            <summary>Tuỳ chọn thu thập</summary>
+            <div class="fj-details__body">
+              <label class="fj-field">
+                <span class="fj-label">Số trang mỗi nguồn: {{ query.maxPages }}</span>
+                <input
+                  class="fj-range"
+                  type="range"
+                  name="maxPages"
+                  [min]="minCrawlPages"
+                  [max]="maxCrawlPages"
+                  [(ngModel)]="query.maxPages">
+                <span class="fj-hint">Tăng để phủ rộng hơn, giảm để có kết quả nhanh hơn.</span>
               </label>
-            </ng-container>
-            <ng-template #jobsLoginCTA>
-              <div class="section-note">Vui lòng đăng nhập để dùng chức năng CV và AI.</div>
-            </ng-template>
-
-            <label class="field">
-              <span>Hoặc dán nội dung CV</span>
-              <textarea
-                name="cvText"
-                rows="8"
-                [(ngModel)]="cvTextDraft"
-                placeholder="Dán nội dung CV của bạn tại đây để so sánh với công việc..."></textarea>
-            </label>
-
-            <div class="cv-panel-meta">
-              <span *ngIf="cvStore.cvFileName()">Tệp hiện tại: {{ cvStore.cvFileName() }}</span>
-              <span *ngIf="!cvStore.cvFileName() && cvStore.hasCv()">Đang dùng nội dung CV đã nhập thủ công.</span>
-              <span *ngIf="!cvStore.hasCv()">Chưa có CV để so sánh.</span>
             </div>
+          </details>
+        </form>
 
-            <div class="cv-actions">
-              <button class="btn btn-secondary" type="button" (click)="applyCvText()">Áp dụng CV</button>
-              <button class="btn btn-secondary" type="button" (click)="clearCv()">Xóa CV</button>
-              <a class="btn btn-secondary" routerLink="/cv">Mở trang CV</a>
-            </div>
+        <section class="fj-cvbox" aria-label="CV dùng để so khớp">
+          <div class="fj-filters__head">
+            <span class="fj-filters__title">CV của bạn</span>
+            <a class="fj-linkbtn" routerLink="/cv">Trang CV</a>
           </div>
 
-          <button class="btn btn-primary btn-block" type="submit" [disabled]="isLoading">
-            {{ isLoading ? 'Đang tìm kiếm...' : 'Tìm việc ngay' }}
-          </button>
-          <button class="btn btn-secondary btn-block" type="button" (click)="handleAddFilter()" [disabled]="isLoading">
-            Thêm bộ lọc (dựa trên dữ liệu hiện có)
-          </button>
-        </form>
+          @if (!authService.isAuthenticated()) {
+            <p class="fj-hint">Đăng nhập để so khớp CV với từng tin và dùng góp ý AI.</p>
+            <div class="fj-cvbox__actions">
+              <a class="fj-btn fj-btn--sm" routerLink="/dang-nhap">Đăng nhập</a>
+            </div>
+          } @else {
+            <div class="fj-cvbox__row">
+              <span class="fj-cvbox__name">
+                {{ cvStore.cvFileName() || (cvStore.hasCv() ? 'CV nhập tay' : 'Chưa có CV') }}
+              </span>
+            </div>
+
+            <div class="fj-cvbox__actions">
+              <input
+                #cvFileInput
+                type="file"
+                accept=".txt,.md,.html,.htm,.json,.rtf,.docx,.pdf"
+                hidden
+                (change)="handleCvFileChange($event)">
+              <button class="fj-btn fj-btn--sm" type="button" (click)="cvFileInput.click()">Tải tệp</button>
+              @if (cvStore.hasCv()) {
+                <button class="fj-btn fj-btn--sm fj-btn--ghost" type="button" (click)="clearCv()">Xoá</button>
+              }
+            </div>
+
+            <details class="fj-details">
+              <summary>Dán nội dung CV</summary>
+              <div class="fj-details__body">
+                <label class="fj-field">
+                  <span class="fj-label">Nội dung CV</span>
+                  <textarea
+                    class="fj-textarea"
+                    name="cvText"
+                    rows="7"
+                    [(ngModel)]="cvTextDraft"
+                    placeholder="Dán nội dung CV để so khớp với từng tin…"></textarea>
+                </label>
+                <div class="fj-cvbox__actions">
+                  <button class="fj-btn fj-btn--sm" type="button" (click)="applyCvText()">Áp dụng</button>
+                </div>
+              </div>
+            </details>
+
+            <p class="fj-hint">Kỹ năng trùng được đối chiếu trong trình duyệt từ nội dung CV bạn lưu.</p>
+          }
+        </section>
       </aside>
 
-      <section class="result-column">
-        <div class="cv-status-bar">
-          <div class="cv-left">
-            <strong class="cv-label">CV:</strong>
-            <span class="file-name" *ngIf="cvStore.cvFileName(); else noCvInline">{{ cvStore.cvFileName() }}</span>
-            <ng-template #noCvInline><span class="file-name">Chưa chọn CV</span></ng-template>
-          </div>
+      <section class="fj-results">
+        <div class="fj-results__bar">
+          <div class="fj-results__count">{{ countLabel() }} <span>{{ countNote() }}</span></div>
 
-          <div class="cv-actions-inline">
-            <a class="btn file-select-btn" routerLink="/cv">Quản lý CV</a>
-          </div>
-        </div>
-        <div class="luxury-panel result-header-card">
-          <div>
-            <p class="eyebrow">Kết quả</p>
-            <h2>Danh sách việc làm</h2>
-            <p class="section-note">{{ buildSummary() }}</p>
-          </div>
-
-          <div class="meta-badges">
-            <span class="pill">{{ readiness.ready === false ? 'Hệ thống suy giảm' : 'Hệ thống sẵn sàng' }}</span>
-            <span class="pill">{{ query.sortBy === 'relevance' ? 'Ưu tiên liên quan' : 'Ưu tiên mới nhất' }}</span>
+          <div class="fj-results__tools">
+            <label class="fj-label" for="fj-sort">Sắp xếp</label>
+            <select
+              id="fj-sort"
+              class="fj-select"
+              name="sortBy"
+              [(ngModel)]="query.sortBy"
+              (ngModelChange)="handleSortChange()">
+              <option value="relevance">Liên quan</option>
+              <option value="recent">Mới nhất</option>
+            </select>
           </div>
         </div>
 
-        <div class="status-panel" [ngClass]="'status-' + status.tone">
-          <strong>{{ status.title }}</strong>
-          <p>{{ status.message }}</p>
-        </div>
+        @if (errorMessage) {
+          <div class="fj-notice fj-notice--danger">
+            <strong>Không tải được</strong>
+            <span>{{ errorMessage }}</span>
+          </div>
+        }
 
-        <div class="luxury-panel empty-panel" *ngIf="isLoading">
-          <h3>Đang tải kết quả</h3>
-          <p>Hệ thống đang gọi API Gateway, đồng bộ crawl và truy vấn chỉ mục tìm kiếm.</p>
-        </div>
+        @if (!isLoading && !hasSearched) {
+          <div class="fj-state">
+            <h3>Chưa có truy vấn</h3>
+            <p>Chọn bộ lọc bên trái rồi bấm “Tìm việc”, hoặc “Chỉ lọc dữ liệu đã có” để xem ngay những tin đang nằm trong chỉ mục.</p>
+          </div>
+        }
 
-        <div class="luxury-panel empty-panel" *ngIf="!isLoading && !hasSearched">
-          <h3>Chưa có truy vấn</h3>
-          <p>Nhập từ khóa hoặc chọn bộ lọc để bắt đầu một lần tìm kiếm mới.</p>
-        </div>
+        @if (isLoading && !results.items.length) {
+          <div class="fj-state">
+            <h3>Đang tìm việc</h3>
+            <p>Đang truy vấn chỉ mục việc làm qua API Gateway.</p>
+          </div>
+        }
 
-        <div class="luxury-panel empty-panel" *ngIf="!isLoading && hasSearched && !results.items.length">
-          <h3>Không tìm thấy việc phù hợp</h3>
-          <p>Hãy nới lỏng bộ lọc, thay đổi từ khóa hoặc tăng số trang crawl để mở rộng kết quả.</p>
-        </div>
+        @if (!isLoading && hasSearched && !results.items.length && !errorMessage) {
+          <div class="fj-state">
+            <h3>Không có tin nào khớp</h3>
+            <p>Nới điều kiện lọc, bớt kỹ năng hoặc chuyển sang “Tìm việc” để lấy thêm dữ liệu mới từ các nguồn.</p>
+          </div>
+        }
 
-        <div class="job-list" *ngIf="!isLoading && results.items.length">
-          <article class="luxury-panel job-card" *ngFor="let item of results.items; trackBy: trackByJob">
-            <div class="job-head">
-              <div>
-                <p class="job-kicker">{{ item.company }} · {{ item.source }}</p>
-                <h3>{{ item.title }}</h3>
-              </div>
-              <span class="score-tag">Điểm {{ formatScore(item.score) }}</span>
-            </div>
+        @if (results.items.length) {
+          <div class="fj-jobs" [class.is-busy]="isLoading" [attr.aria-busy]="isLoading">
+            @for (item of results.items; track jobKey(item)) {
+              <article class="fj-job">
+                <div class="fj-job__body">
+                  <h2 class="fj-job__title">
+                    <a [href]="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+                  </h2>
 
-            <div class="match-row">
-              <span class="match-tag" *ngIf="cvStore.hasCv(); else noCvTag">
-                Mức phù hợp CV: {{ formatMatchPercent(item) }}
-              </span>
-              <ng-template #noCvTag>
-                <span class="match-tag match-tag-muted">Chưa có CV để so sánh</span>
-              </ng-template>
-            </div>
+                  <p class="fj-job__company">{{ item.company }}</p>
 
-            <p class="job-meta">{{ item.location || 'Chưa rõ địa điểm' }} · {{ item.salary || 'Thỏa thuận' }} · Đăng {{ formatDate(item.postedAtUtc) }}</p>
-            <p class="job-description">{{ item.description || 'Chưa có mô tả chi tiết cho vị trí này.' }}</p>
-
-            <div class="chip-row" *ngIf="item.tags?.length">
-              <span class="chip" *ngFor="let tag of item.tags">{{ tag }}</span>
-            </div>
-
-            <div class="job-actions job-actions-rich">
-              <a class="btn btn-secondary" [href]="item.url" target="_blank" rel="noreferrer">Xem bài đăng gốc</a>
-              <button class="btn btn-secondary" type="button" (click)="toggleAdvice(item)" [disabled]="!cvStore.hasCv() || isAdviceLoading(item) || !authService.isAuthenticated()">
-                {{ adviceLabel(item) }}
-              </button>
-            </div>
-
-            <div class="luxury-panel advice-panel" *ngIf="isAdviceExpanded(item)">
-              <div *ngIf="isAdviceLoading(item)" class="advice-loading">Đang phân tích CV cho công việc này...</div>
-              <div *ngIf="adviceError(item)" class="advice-error">{{ adviceError(item) }}</div>
-
-              <div *ngIf="adviceFor(item) as advice" class="advice-content">
-                <div class="advice-header">
-                  <span class="match-tag">AI đánh giá: {{ advice.matchPercent }}%</span>
-                </div>
-
-                <p class="advice-summary">{{ advice.summary }}</p>
-
-                <div class="advice-grid">
-                  <div>
-                    <h4>Điểm mạnh nên giữ</h4>
-                    <ul class="advice-list">
-                      <li *ngFor="let strength of advice.strengths">{{ strength }}</li>
-                    </ul>
+                  <div class="fj-job__inline-meta">
+                    <span>{{ item.location || 'Không rõ địa điểm' }}</span>
+                    <span [title]="absoluteOf(item.postedAtUtc)">{{ postedOf(item) }}</span>
+                    <span>{{ item.source }}</span>
+                    <span class="is-salary">{{ salaryOf(item) }}</span>
                   </div>
 
-                  <div>
-                    <h4>Kỹ năng còn thiếu</h4>
-                    <ul class="advice-list">
-                      <li *ngFor="let missing of advice.missingSkills">{{ missing }}</li>
-                    </ul>
+                  @if (hasUsefulDescription(item)) {
+                    <p class="fj-job__desc">{{ item.description }}</p>
+                  }
+
+                  @if (item.tags.length) {
+                    <div class="fj-tags">
+                      @for (tag of item.tags; track tag) {
+                        <span class="fj-tag">{{ tag }}</span>
+                      }
+                    </div>
+                  }
+
+                  @if (cvStore.hasCv() && matchedSkillsOf(item).length) {
+                    <p class="fj-job__matchline">
+                      <span>Trùng với CV</span>
+                      <b>{{ matchedSkillsOf(item).join(' · ') }}</b>
+                    </p>
+                  }
+
+                  <div class="fj-job__actions">
+                    <a class="fj-link" [href]="item.url" target="_blank" rel="noopener noreferrer">Xem tin gốc ↗</a>
+
+                    <button class="fj-linkbtn" type="button" (click)="toggleDetail(item)">
+                      {{ isDetailOpen(item) ? 'Thu gọn' : 'Chi tiết' }}
+                    </button>
+
+                    @if (cvStore.hasCv() && authService.isAuthenticated()) {
+                      <button
+                        class="fj-btn fj-btn--sm"
+                        type="button"
+                        (click)="toggleAdvice(item)"
+                        [disabled]="isAdviceLoading(item)">
+                        {{ adviceLabel(item) }}
+                      </button>
+                    }
                   </div>
                 </div>
 
-                <div>
-                  <h4>Nên cải thiện gì trong CV</h4>
-                  <ul class="advice-list">
-                    <li *ngFor="let improvement of advice.improvements">{{ improvement }}</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
+                @if (isDetailOpen(item)) {
+                  <div class="fj-detail">
+                    <dl class="fj-facts">
+                      <div>
+                        <dt>Địa điểm</dt>
+                        <dd>{{ item.location || 'Không rõ' }}</dd>
+                      </div>
+                      <div>
+                        <dt>Đăng ngày</dt>
+                        <dd>{{ absoluteOf(item.postedAtUtc) }}</dd>
+                      </div>
+                      <div>
+                        <dt>Nguồn</dt>
+                        <dd>{{ item.source }}</dd>
+                      </div>
+                      <div>
+                        <dt>Kỹ năng</dt>
+                        <dd>{{ item.tags.length ? item.tags.join(', ') : 'Không có' }}</dd>
+                      </div>
+                    </dl>
 
-        <div class="pagination" *ngIf="hasSearched && results.items.length">
-          <button class="btn btn-secondary" type="button" (click)="handlePreviousPage()" [disabled]="!canGoPrevious">Trang trước</button>
-          <button
-            class="page-number"
-            type="button"
-            *ngFor="let page of pageNumbers()"
-            [class.page-number-active]="page === query.page"
-            (click)="goToPage(page)">
-            {{ page }}
-          </button>
-          <button class="btn btn-secondary" type="button" (click)="handleNextPage()" [disabled]="!canGoNext">Trang sau</button>
-        </div>
+                    @if (item.description.length > 200) {
+                      <p class="fj-detail__desc">{{ item.description }}</p>
+                    }
+
+                    <p class="fj-hint">
+                      Nội dung đầy đủ và form ứng tuyển nằm trên trang gốc —
+                      <a class="fj-link" [href]="item.url" target="_blank" rel="noopener noreferrer">mở {{ item.source }} ↗</a>
+                    </p>
+
+                    @if (isAdviceExpanded(item)) {
+                      @let advice = adviceFor(item);
+
+                      <div class="fj-advice" aria-live="polite">
+                        @if (isAdviceLoading(item)) {
+                          <p class="fj-advice__summary">
+                            Đang phân tích CV với tin này… Lần đánh giá đầu thường mất 30–60 giây.
+                          </p>
+                        } @else if (adviceError(item)) {
+                          <p class="fj-advice__summary">{{ adviceError(item) }}</p>
+                        } @else if (advice) {
+                          <div class="fj-advice__head">
+                            <span class="fj-advice__score">{{ advice.matchPercent }}%</span>
+                            <span class="fj-mono">AI đánh giá mức phù hợp</span>
+                          </div>
+
+                          <p class="fj-advice__summary">{{ advice.summary }}</p>
+
+                          <div class="fj-advice__grid">
+                            <div>
+                              <h3>Điểm mạnh</h3>
+                              <ul>
+                                @for (strength of advice.strengths; track strength) {
+                                  <li>{{ strength }}</li>
+                                }
+                              </ul>
+                            </div>
+
+                            <div>
+                              <h3>Kỹ năng còn thiếu</h3>
+                              <ul>
+                                @for (missing of advice.missingSkills; track missing) {
+                                  <li>{{ missing }}</li>
+                                }
+                              </ul>
+                            </div>
+
+                            <div>
+                              <h3>Nên bổ sung</h3>
+                              <ul>
+                                @for (improvement of advice.improvements; track improvement) {
+                                  <li>{{ improvement }}</li>
+                                }
+                              </ul>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </article>
+            }
+          </div>
+
+          <div class="fj-pagination">
+            <span class="fj-mono">Trang {{ results.page }} / {{ totalPages() }}</span>
+
+            <div class="fj-pager">
+              <button type="button" (click)="handlePreviousPage()" [disabled]="!canGoPrevious" aria-label="Trang trước">←</button>
+
+              @for (page of pageNumbers(); track page) {
+                <button
+                  type="button"
+                  [class.is-active]="page === query.page"
+                  (click)="goToPage(page)">
+                  {{ page }}
+                </button>
+              }
+
+              <button type="button" (click)="handleNextPage()" [disabled]="!canGoNext" aria-label="Trang sau">→</button>
+            </div>
+          </div>
+        }
       </section>
-    </section>
+    </div>
   `
 })
 export class JobsPageComponent implements OnInit {
   protected readonly minCrawlPages = MIN_CRAWL_PAGES;
   protected readonly maxCrawlPages = MAX_CRAWL_PAGES;
+  protected readonly sourceOptions: SourceOption[] = [
+    { value: 'Topcv', label: 'TopCV' },
+    { value: 'Indeed', label: 'Indeed' },
+    { value: 'Careerviet', label: 'CareerViet' },
+    { value: 'Vieclam24h', label: 'Vieclam24h' }
+  ];
 
   protected query: SearchQueryState = this.createDefaultQuery();
   protected results: SearchResultsState = {
@@ -288,17 +425,9 @@ export class JobsPageComponent implements OnInit {
     page: 1,
     pageSize: DEFAULT_PAGE_SIZE
   };
-  protected readiness: ReadinessState = {
-    ready: null,
-    message: 'Đang kiểm tra hệ thống...'
-  };
-  protected status: StatusState = {
-    tone: 'muted',
-    title: 'Sẵn sàng',
-    message: 'Thiết lập bộ lọc rồi bắt đầu tìm kiếm việc làm.'
-  };
   protected isLoading = false;
   protected hasSearched = false;
+  protected errorMessage = '';
   protected cvTextDraft = '';
 
   protected readonly searchService = inject(SearchService);
@@ -316,6 +445,7 @@ export class JobsPageComponent implements OnInit {
   private readonly adviceLoadingStateByJob: Record<string, boolean | undefined> = {};
   private readonly adviceErrorStateByJob: Record<string, string | undefined> = {};
   private readonly adviceExpandedStateByJob: Record<string, boolean | undefined> = {};
+  private readonly detailStateByJob: Record<string, boolean | undefined> = {};
 
   async ngOnInit(): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) {
@@ -324,24 +454,43 @@ export class JobsPageComponent implements OnInit {
 
     this.cvStore.initialize();
     this.cvTextDraft = this.cvStore.cvText();
-    this.readiness = await this.configService.loadReadiness();
+
     this.route.queryParams.subscribe(() => {
       this.query = this.readQueryFromRoute();
     });
+
+    // Shared or bookmarked URLs (?keyword= react&page=2) must run immediately.
+    if (this.route.snapshot.queryParamMap.keys.length > 0) {
+      await this.runSearch({ ...this.query, triggerCrawl: false, filterOnly: true });
+    }
   }
 
   protected async handleSubmit(): Promise<void> {
-    // Explicit search: trigger crawl (only when user presses the search button)
-    const nextQuery = { ...this.query, page: 1, triggerCrawl: true, filterOnly: false };
+    // Search the existing index from the browser. Crawling is asynchronous on
+    // production and waiting for it inside this request can exceed Cloudflare's
+    // timeout, which surfaces as a misleading CORS error in the browser.
+    const nextQuery = { ...this.query, page: 1, triggerCrawl: false, filterOnly: true };
     await this.navigateWithQuery(nextQuery);
     await this.runSearch(nextQuery);
   }
 
   protected async handleAddFilter(): Promise<void> {
-    // Add filter: do not trigger crawl, filter against existing data in DB/index
+    // Filter only: never trigger a crawl, query what is already indexed.
     const nextQuery = { ...this.query, page: 1, triggerCrawl: false, filterOnly: true };
     await this.navigateWithQuery(nextQuery);
-    await this.runSearch(nextQuery, true);
+    await this.runSearch(nextQuery);
+  }
+
+  protected async handleSortChange(): Promise<void> {
+    const nextQuery = { ...this.query, page: 1 };
+    await this.navigateWithQuery(nextQuery);
+    await this.runSearch(nextQuery);
+  }
+
+  protected async resetFilters(): Promise<void> {
+    this.query = this.createDefaultQuery();
+    await this.navigateWithQuery(this.query);
+    await this.runSearch({ ...this.query, triggerCrawl: false, filterOnly: true });
   }
 
   protected async handlePreviousPage(): Promise<void> {
@@ -374,6 +523,27 @@ export class JobsPageComponent implements OnInit {
     await this.runSearch(nextQuery);
   }
 
+  protected hasSource(source: string): boolean {
+    return this.query.sourcesText
+      .split(',')
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean)
+      .includes(source.toLowerCase());
+  }
+
+  protected toggleSource(source: string): void {
+    const selected = this.query.sourcesText
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    const next = this.hasSource(source)
+      ? selected.filter((value) => value.toLowerCase() !== source.toLowerCase())
+      : [...selected, source];
+
+    this.query.sourcesText = next.join(', ');
+  }
+
   protected async handleCvFileChange(event: Event): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) {
       return;
@@ -384,6 +554,7 @@ export class JobsPageComponent implements OnInit {
     if (!file) {
       return;
     }
+
     const name = file.name ?? '';
     const form = new FormData();
     form.append('file', file);
@@ -393,13 +564,13 @@ export class JobsPageComponent implements OnInit {
         ? { headers: new HttpHeaders({ Authorization: `Bearer ${this.authService.getAccessToken()}` }) }
         : {};
 
-      const resp = await firstValueFrom(this.http.post<any>(
+      const response = await firstValueFrom(this.http.post<{ text?: string }>(
         `${this.configService.snapshot.apiGatewayBaseUrl}/api/uploads/parse-cv`,
         form,
         headers
       ));
 
-      const text = resp?.text ?? '';
+      const text = response?.text ?? '';
       if (text) {
         this.cvTextDraft = text;
         this.cvStore.apply(text, name);
@@ -407,13 +578,14 @@ export class JobsPageComponent implements OnInit {
         this.cvTextDraft = await file.text();
         this.cvStore.apply(this.cvTextDraft, name);
       }
-
-      this.resetAdviceState();
     } catch {
       this.cvTextDraft = await file.text();
       this.cvStore.apply(this.cvTextDraft, name);
-      this.resetAdviceState();
+    } finally {
+      input.value = '';
     }
+
+    this.resetAdviceState();
   }
 
   protected applyCvText(): void {
@@ -427,9 +599,40 @@ export class JobsPageComponent implements OnInit {
     this.resetAdviceState();
   }
 
-  protected formatMatchPercent(item: SearchResultItem): string {
-    const score = this.cvStore.computeMatch(item);
-    return `${Math.round(score * 100)}%`;
+  protected salaryOf(item: SearchResultItem): string {
+    return formatSalary(item);
+  }
+
+  protected postedOf(item: SearchResultItem): string {
+    return relativeDate(item.postedAtUtc);
+  }
+
+  protected absoluteOf(value?: string | null): string {
+    return absoluteDate(value);
+  }
+
+  protected matchedSkillsOf(item: SearchResultItem): string[] {
+    return this.cvStore.matchedSkills(item);
+  }
+
+  /**
+   * Sources often hand back a one-line call to action ("Ứng tuyển ngay") as the
+   * description. Showing that as a description adds nothing, so only render
+   * snippets that carry actual information.
+   */
+  protected hasUsefulDescription(item: SearchResultItem): boolean {
+    const description = (item.description ?? '').trim();
+
+    return description.length >= 60 && !/^(ứng tuyển ngay|apply now|nộp hồ sơ)/i.test(description);
+  }
+
+  protected toggleDetail(item: SearchResultItem): void {
+    const key = this.jobKey(item);
+    this.detailStateByJob[key] = this.detailStateByJob[key] !== true;
+  }
+
+  protected isDetailOpen(item: SearchResultItem): boolean {
+    return this.detailStateByJob[this.jobKey(item)] === true;
   }
 
   protected async toggleAdvice(item: SearchResultItem): Promise<void> {
@@ -439,6 +642,8 @@ export class JobsPageComponent implements OnInit {
 
     const key = this.jobKey(item);
     const isExpanded = this.adviceExpandedStateByJob[key] === true;
+
+    this.detailStateByJob[key] = true;
     this.adviceExpandedStateByJob[key] = !isExpanded;
 
     if (isExpanded || this.adviceStateByJob[key] || this.adviceLoadingStateByJob[key]) {
@@ -458,18 +663,18 @@ export class JobsPageComponent implements OnInit {
         tags: item.tags ?? []
       });
     } catch {
-      this.adviceErrorStateByJob[key] = 'Không thể tạo góp ý AI cho công việc này ở thời điểm hiện tại.';
+      this.adviceErrorStateByJob[key] = 'Không thể tạo góp ý cho tin này ở thời điểm hiện tại.';
     } finally {
       this.adviceLoadingStateByJob[key] = false;
     }
   }
 
   protected adviceLabel(item: SearchResultItem): string {
-    if (!this.cvStore.hasCv()) {
-      return 'Cần nhập CV trước';
+    if (this.isAdviceLoading(item)) {
+      return 'Đang đánh giá…';
     }
 
-    return this.isAdviceExpanded(item) ? 'Ẩn góp ý AI' : 'AI góp ý CV';
+    return this.isAdviceExpanded(item) ? 'Ẩn đánh giá CV' : 'Đánh giá CV với tin này';
   }
 
   protected isAdviceExpanded(item: SearchResultItem): boolean {
@@ -488,9 +693,33 @@ export class JobsPageComponent implements OnInit {
     return this.adviceErrorStateByJob[this.jobKey(item)];
   }
 
-  protected trackByJob = (_index: number, item: SearchResultItem): string => {
-    return this.jobKey(item);
-  };
+  protected jobKey(item: SearchResultItem): string {
+    return item.jobId ?? item.id ?? item.url ?? `${item.source}-${item.title}`;
+  }
+
+  protected countLabel(): string {
+    if (this.isLoading) {
+      return 'Đang tìm…';
+    }
+
+    if (!this.hasSearched) {
+      return 'Chưa có truy vấn';
+    }
+
+    return `${this.results.totalCount} tin phù hợp`;
+  }
+
+  protected countNote(): string {
+    if (this.isLoading || !this.hasSearched || !this.results.items.length) {
+      return '';
+    }
+
+    return `· trang ${this.results.page}/${this.totalPages()}`;
+  }
+
+  protected totalPages(): number {
+    return Math.max(1, Math.ceil((this.results.totalCount || 0) / (this.results.pageSize || DEFAULT_PAGE_SIZE)));
+  }
 
   protected get canGoPrevious(): boolean {
     return this.query.page > 1 && !this.isLoading;
@@ -500,33 +729,8 @@ export class JobsPageComponent implements OnInit {
     return !this.isLoading && this.query.page * this.results.pageSize < this.results.totalCount;
   }
 
-  protected buildSummary(): string {
-    if (this.isLoading) {
-      return 'Đang truy vấn dữ liệu mới nhất từ hệ thống.';
-    }
-
-    if (!this.hasSearched) {
-      return 'Truy vấn sẽ được lưu trên URL để bạn có thể chia sẻ lại cấu hình tìm kiếm.';
-    }
-
-    return `Tìm thấy ${this.results.totalCount} kết quả, đang hiển thị ${this.results.items.length} việc làm trên trang này.`;
-  }
-
-  protected formatDate(value?: string | null): string {
-    if (!value) {
-      return 'không rõ ngày';
-    }
-
-    return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(value));
-  }
-
-  protected formatScore(value?: number | null): string {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed.toFixed(2) : '--';
-  }
-
   protected pageNumbers(): number[] {
-    const totalPages = Math.max(1, Math.ceil((this.results.totalCount || 0) / (this.results.pageSize || DEFAULT_PAGE_SIZE)));
+    const totalPages = this.totalPages();
     const current = Math.min(this.query.page, totalPages);
     const start = Math.max(1, current - 2);
     const end = Math.min(totalPages, start + 4);
@@ -547,17 +751,10 @@ export class JobsPageComponent implements OnInit {
     });
   }
 
-  private async runSearch(nextQuery: SearchQueryState, updateStatus = true): Promise<void> {
+  private async runSearch(nextQuery: SearchQueryState): Promise<void> {
     this.isLoading = true;
+    this.errorMessage = '';
     this.resetAdviceState();
-
-    if (updateStatus) {
-      this.status = {
-        tone: 'info',
-        title: 'Đang tìm kiếm',
-        message: 'Frontend đang đồng bộ crawl và truy vấn chỉ mục việc làm.'
-      };
-    }
 
     try {
       const data = await this.searchService.search(nextQuery);
@@ -569,11 +766,6 @@ export class JobsPageComponent implements OnInit {
       };
       this.query = nextQuery;
       this.hasSearched = true;
-      this.status = {
-        tone: 'success',
-        title: 'Đã cập nhật kết quả',
-        message: `Đã nhận ${this.results.items.length} việc làm trên tổng ${this.results.totalCount} kết quả.`
-      };
     } catch (error: unknown) {
       this.results = {
         items: [],
@@ -583,11 +775,7 @@ export class JobsPageComponent implements OnInit {
       };
       this.query = nextQuery;
       this.hasSearched = true;
-      this.status = {
-        tone: 'danger',
-        title: 'Tìm kiếm gặp sự cố',
-        message: this.extractErrorMessage(error)
-      };
+      this.errorMessage = this.extractErrorMessage(error);
     } finally {
       this.isLoading = false;
     }
@@ -601,11 +789,11 @@ export class JobsPageComponent implements OnInit {
       }
 
       if (httpError.status) {
-        return `Gateway trả về lỗi ${httpError.status}.`;
+        return `Máy chủ trả về lỗi ${httpError.status}.`;
       }
     }
 
-    return 'Không thể tải dữ liệu tìm kiếm ở thời điểm này.';
+    return 'Không thể tải dữ liệu việc làm ở thời điểm này.';
   }
 
   private readQueryFromRoute(): SearchQueryState {
@@ -641,18 +829,6 @@ export class JobsPageComponent implements OnInit {
     };
   }
 
-  private hasMeaningfulQuery(query: SearchQueryState): boolean {
-    return Boolean(
-      query.keyword.trim() ||
-      query.location.trim() ||
-      query.tagsText.trim() ||
-      query.sourcesText.trim() ||
-      query.salaryMin ||
-      query.salaryMax ||
-      query.postedWithinDays
-    );
-  }
-
   private createDefaultQuery(): SearchQueryState {
     return {
       keyword: '',
@@ -678,25 +854,17 @@ export class JobsPageComponent implements OnInit {
     return Math.min(max, Math.max(min, value));
   }
 
-  private jobKey(item: SearchResultItem): string {
-    return item.jobId ?? item.id ?? item.url ?? `${item.source}-${item.title}`;
-  }
-
   private resetAdviceState(): void {
-    for (const key of Object.keys(this.adviceStateByJob)) {
-      delete this.adviceStateByJob[key];
-    }
-
-    for (const key of Object.keys(this.adviceLoadingStateByJob)) {
-      delete this.adviceLoadingStateByJob[key];
-    }
-
-    for (const key of Object.keys(this.adviceErrorStateByJob)) {
-      delete this.adviceErrorStateByJob[key];
-    }
-
-    for (const key of Object.keys(this.adviceExpandedStateByJob)) {
-      delete this.adviceExpandedStateByJob[key];
+    for (const map of [
+      this.adviceStateByJob,
+      this.adviceLoadingStateByJob,
+      this.adviceErrorStateByJob,
+      this.adviceExpandedStateByJob,
+      this.detailStateByJob
+    ]) {
+      for (const key of Object.keys(map)) {
+        delete map[key];
+      }
     }
   }
 }

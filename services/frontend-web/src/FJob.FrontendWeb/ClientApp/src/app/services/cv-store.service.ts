@@ -5,6 +5,37 @@ import { SearchResultItem } from '../models';
 const CV_STORAGE_KEY = 'fjob.cv_text';
 const CV_NAME_STORAGE_KEY = 'fjob.cv_name';
 
+/**
+ * Different sources spell the same technology in different ways. Matching on a
+ * canonical token keeps "dotnet", ".NET" and "ASP.NET" from being counted as
+ * three separate skills.
+ */
+const SKILL_ALIASES: Record<string, string> = {
+  '.net': 'dotnet',
+  'asp.net': 'dotnet',
+  dotnet: 'dotnet',
+  'c#': 'csharp',
+  'csharp': 'csharp',
+  js: 'javascript',
+  javascript: 'javascript',
+  ts: 'typescript',
+  typescript: 'typescript',
+  node: 'nodejs',
+  nodejs: 'nodejs',
+  'node.js': 'nodejs',
+  angularjs: 'angular',
+  reactjs: 'react',
+  vuejs: 'vue',
+  postgres: 'postgresql',
+  postgresql: 'postgresql',
+  k8s: 'kubernetes',
+  golang: 'go',
+  mssql: 'sqlserver'
+};
+
+/** Tags that carry no signal about a candidate's stack. */
+const GENERIC_TAGS = new Set(['it', 'job', 'jobs', 'viec', 'tuyen', 'dung', 'other', 'khac']);
+
 @Injectable({ providedIn: 'root' })
 export class CvStoreService {
   private readonly platformId = inject(PLATFORM_ID);
@@ -38,29 +69,26 @@ export class CvStoreService {
     return this.cvText().trim().length > 0;
   }
 
-  computeMatch(item: SearchResultItem): number {
-    const activeCvText = this.cvText().trim();
-    if (!activeCvText) {
-      return 0;
+  /**
+   * Job tags that actually appear in the saved CV. This is a plain text check
+   * that runs locally — it is not a model score, so it is presented as a list
+   * of overlapping skills rather than a percentage.
+   */
+  matchedSkills(item: SearchResultItem): string[] {
+    if (!this.hasCv()) {
+      return [];
     }
 
-    const cvTokens = this.tokenize(activeCvText);
+    const cvTokens = this.tokenize(this.cvText());
     if (cvTokens.size === 0) {
-      return 0;
+      return [];
     }
 
-    const titleTokens = this.tokenize(item.title);
-    const tagTokens = this.tokenize((item.tags ?? []).join(' '));
-    const descriptionTokens = this.tokenize(item.description);
-    const metaTokens = this.tokenize(`${item.company} ${item.location}`);
+    return (item.tags ?? []).filter((tag) => {
+      const tokens = [...this.tokenize(tag)].filter((token) => !GENERIC_TAGS.has(token));
 
-    const titleScore = this.overlapRatio(cvTokens, titleTokens);
-    const tagScore = this.overlapRatio(cvTokens, tagTokens);
-    const descriptionScore = this.overlapRatio(cvTokens, descriptionTokens);
-    const metaScore = this.overlapRatio(cvTokens, metaTokens);
-
-    const weighted = (titleScore * 0.4) + (tagScore * 0.25) + (descriptionScore * 0.25) + (metaScore * 0.1);
-    return Math.min(1, Math.max(0, weighted));
+      return tokens.length > 0 && tokens.every((token) => cvTokens.has(token));
+    });
   }
 
   private persist(): void {
@@ -72,33 +100,19 @@ export class CvStoreService {
     localStorage.setItem(CV_NAME_STORAGE_KEY, this.cvFileName());
   }
 
-  private overlapRatio(cvTokens: Set<string>, jobTokens: Set<string>): number {
-    if (jobTokens.size === 0) {
-      return 0;
-    }
-
-    let matches = 0;
-    jobTokens.forEach((token) => {
-      if (cvTokens.has(token)) {
-        matches += 1;
-      }
-    });
-
-    return matches / jobTokens.size;
-  }
-
-  private tokenize(value: string): Set<string> {
-    const normalized = value
+  private tokenize(value: string | null | undefined): Set<string> {
+    const normalized = (value ?? '')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9+#.\s]/g, ' ');
 
-    return new Set(
-      normalized
-        .split(/\s+/)
-        .map((token) => token.trim())
-        .filter((token) => token.length >= 2)
-    );
+    const tokens = normalized
+      .split(/\s+/)
+      .map((token) => token.trim())
+      .filter((token) => token.length >= 2 && /[a-z0-9]/.test(token))
+      .map((token) => SKILL_ALIASES[token] ?? token);
+
+    return new Set(tokens);
   }
 }

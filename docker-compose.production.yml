@@ -195,6 +195,7 @@ services:
       Gateway__KnownSources__0: TopCV
       Gateway__KnownSources__1: Vieclam24h
       Gateway__KnownSources__2: Careerviet
+      Gateway__KnownSources__3: Indeed
       Gateway__UseRabbitMq: ${GATEWAY_USE_RABBITMQ:-true}
       Gateway__RabbitMqConnectionString: amqp://guest:guest@rabbitmq:5672
       Gateway__RabbitMqQueueName: ${RABBITMQ_QUEUE_NAME:-fjob.crawl.requests}
@@ -214,7 +215,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "5001:5000"
     environment:
       FLASK_ENV: production
     healthcheck:

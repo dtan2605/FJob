@@ -1,4 +1,3 @@
-import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -7,54 +6,60 @@ import { AuthService } from '../services/auth.service';
 @Component({
   selector: 'app-register-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink],
   template: `
-    <section class="auth-shell">
-      <div class="auth-hero">
-        <p class="eyebrow">Đăng ký</p>
-        <h1>Tạo tài khoản mới để bắt đầu trải nghiệm tìm việc chuyên nghiệp hơn.</h1>
+    <div class="fj-auth">
+      <section class="fj-auth__intro">
+        <p class="fj-kicker">Tài khoản mới</p>
+        <h1>Tạo tài khoản để dùng CV và góp&nbsp;ý&nbsp;AI.</h1>
         <p>
-          Tài khoản ứng viên giúp bạn duy trì phiên làm việc, chuẩn bị cho các tính năng lưu tìm kiếm
-          và cá nhân hóa trong các bước tiếp theo của hệ thống.
+          Bạn vẫn tìm và lọc việc làm khi chưa đăng nhập. Tài khoản chỉ cần cho phần đọc CV và đánh giá
+          mức phù hợp với từng tin.
         </p>
-      </div>
 
-      <form class="luxury-panel auth-card" (ngSubmit)="handleSubmit()">
-        <div class="section-heading">
-          <h2>Tạo tài khoản</h2>
-          <p class="section-note">Điền thông tin cơ bản để khởi tạo tài khoản ứng viên.</p>
+        <ul class="fj-auth__list">
+          <li>Tải CV một lần, dùng lại cho mọi tin bạn đang xem.</li>
+          <li>Nhận danh sách kỹ năng còn thiếu và phần nên bổ sung vào CV.</li>
+          <li>Không cần email — tài khoản chỉ gồm tên đăng nhập và mật khẩu.</li>
+          <li>Nội dung CV được lưu trong trình duyệt, không hiển thị công khai.</li>
+        </ul>
+      </section>
+
+      <form class="fj-card" (ngSubmit)="handleSubmit()">
+        <div>
+          <h2 class="fj-card__title">Tạo tài khoản</h2>
+          <p class="fj-card__note">Chỉ cần tên đăng nhập và mật khẩu.</p>
         </div>
 
-        <label class="field">
-          <span>Tên đăng nhập</span>
-          <input name="username" [(ngModel)]="username" autocomplete="username" required>
+        <label class="fj-field">
+          <span class="fj-label">Tên đăng nhập</span>
+          <input class="fj-input" name="username" [(ngModel)]="username" autocomplete="username" required>
         </label>
 
-        <label class="field">
-          <span>Mật khẩu</span>
-          <input type="password" name="password" [(ngModel)]="password" autocomplete="new-password" required>
+        <label class="fj-field">
+          <span class="fj-label">Mật khẩu</span>
+          <input class="fj-input" type="password" name="password" [(ngModel)]="password" autocomplete="new-password" required>
         </label>
 
-        <label class="field">
-          <span>Xác nhận mật khẩu</span>
-          <input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" autocomplete="new-password" required>
+        <label class="fj-field">
+          <span class="fj-label">Xác nhận mật khẩu</span>
+          <input class="fj-input" type="password" name="confirmPassword" [(ngModel)]="confirmPassword" autocomplete="new-password" required>
         </label>
 
-        <div class="status-panel" *ngIf="message" [ngClass]="'status-' + tone">
-          <strong>{{ tone === 'danger' ? 'Không thể đăng ký' : 'Đăng ký thành công' }}</strong>
-          <p>{{ message }}</p>
-        </div>
+        @if (message) {
+          <div class="fj-form-msg" [class.fj-form-msg--bad]="tone === 'danger'">{{ message }}</div>
+        }
 
-        <button class="btn btn-primary btn-block" type="submit" [disabled]="isLoading">
-          {{ isLoading ? 'Đang tạo tài khoản...' : 'Đăng ký tài khoản' }}
+        <button class="fj-btn fj-btn--primary fj-btn--block" type="submit" [disabled]="isLoading">
+          {{ isLoading ? 'Đang tạo tài khoản…' : 'Tạo tài khoản' }}
         </button>
 
-        <p class="auth-switch">
+        <p class="fj-switch">
           Đã có tài khoản?
           <a routerLink="/dang-nhap">Đăng nhập</a>
         </p>
       </form>
-    </section>
+    </div>
   `
 })
 export class RegisterPageComponent {
@@ -85,8 +90,6 @@ export class RegisterPageComponent {
         confirmPassword: this.confirmPassword
       });
 
-      this.tone = 'success';
-      this.message = 'Tạo tài khoản thành công. Bạn có thể đăng nhập ngay bây giờ.';
       await this.router.navigateByUrl('/dang-nhap');
     } catch (error: unknown) {
       this.tone = 'danger';
@@ -98,7 +101,7 @@ export class RegisterPageComponent {
 
   private extractErrorMessage(error: unknown): string {
     if (typeof error === 'object' && error !== null && 'status' in error) {
-      const httpError = error as { status?: number; error?: { message?: string } };
+      const httpError = error as { status?: number };
       if (httpError.status === 409) {
         return 'Tên đăng nhập đã tồn tại. Hãy chọn tên khác.';
       }
