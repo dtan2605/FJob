@@ -1,12 +1,17 @@
 {
+  "version": 2,
   "framework": "angular",
-  "installCommand": "npm install",
+  "installCommand": "npm ci",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist/fjob-frontend-web/browser",
+  "functions": {
+    "api/index.mjs": {
+      "includeFiles": "dist/fjob-frontend-web/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/api/index"
     }
   ]
 }

@@ -1,0 +1,12 @@
+{
+  "/api": {
+    "target": "https://fjob-api.minhthu18.id.vn",
+    "secure": true,
+    "changeOrigin": true
+  },
+  "/ready": {
+    "target": "https://fjob-api.minhthu18.id.vn",
+    "secure": true,
+    "changeOrigin": true
+  }
+}

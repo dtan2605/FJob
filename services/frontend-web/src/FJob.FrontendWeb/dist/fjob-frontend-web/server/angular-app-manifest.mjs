@@ -33,7 +33,7 @@ export default {
 ],
   entryPointToBrowserMapping: undefined,
   assets: {
-    'index.csr.html': {size: 613, hash: '235d5d264d87aa7d69057a538a986454c8c7cc7396cc94bae8dcf6f20a41c51b', text: () => import('./assets-chunks/index_csr_html.mjs').then(m => m.default)},
-    'index.server.html': {size: 1153, hash: '507f81e520f0d8711a845e2aa0102b3fc9458e87f84d805df92827cb03ed0c2c', text: () => import('./assets-chunks/index_server_html.mjs').then(m => m.default)}
+    'index.csr.html': {size: 1633, hash: 'eea72205a6e73f8b1b07a2b121b8641a96c1c0d5d03844f3aecc7f491465158a', text: () => import('./assets-chunks/index_csr_html.mjs').then(m => m.default)},
+    'index.server.html': {size: 2173, hash: '6e195040afbbf158df3bcf3d95d371ff63ddfea2f025c0b0169aa4a11f0c420d', text: () => import('./assets-chunks/index_server_html.mjs').then(m => m.default)}
   },
 };

@@ -1,27 +1,23 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { AppConfig, ReadinessState } from '../models';
+import { AppConfig } from '../models';
+
+const HOSTED_API_BASE_URL = 'https://fjob-api.minhthu18.id.vn';
 
 @Injectable({ providedIn: 'root' })
 export class AppConfigService {
   private readonly httpClient = inject(HttpClient);
 
-  private config: AppConfig = {
-    apiGatewayBaseUrl: 'https://fjob-api.minhthu18.id.vn',
-    appName: 'FJob Search',
-    renderingMode: 'angular-standalone-spa'
-  };
+  private config: AppConfig = this.fallbackConfig();
 
   async loadConfig(): Promise<AppConfig> {
     try {
       this.config = await firstValueFrom(this.httpClient.get<AppConfig>('/api/config'));
     } catch {
-      this.config = {
-        apiGatewayBaseUrl: 'https://fjob-api.minhthu18.id.vn',
-        appName: 'FJob Search',
-        renderingMode: 'angular-standalone-spa'
-      };
+      // Static hosting, local dev without the SSR host, or a gateway hiccup:
+      // fall back to a base URL that still works for the current environment.
+      this.config = this.fallbackConfig();
     }
 
     return this.config;
@@ -31,23 +27,26 @@ export class AppConfigService {
     return this.config;
   }
 
-  async loadReadiness(): Promise<ReadinessState> {
-    try {
-      const payload = await firstValueFrom(
-        this.httpClient.get<{ ready?: boolean; error?: string }>('/ready')
-      );
+  private fallbackConfig(): AppConfig {
+    return {
+      apiGatewayBaseUrl: this.resolveFallbackBaseUrl(),
+      appName: 'FJob',
+      renderingMode: 'angular-ssr'
+    };
+  }
 
-      return {
-        ready: payload?.ready !== false,
-        message: payload?.ready === false
-          ? payload.error ?? 'Kiểm tra Gateway thất bại.'
-          : 'Kết nối hệ thống đang sẵn sàng.'
-      };
-    } catch {
-      return {
-        ready: false,
-        message: 'Không thể xác nhận trạng thái sẵn sàng của hệ thống.'
-      };
+  /**
+   * On `ng serve` the gateway is reached through dev-server proxying, so a
+   * same-origin base ("") is correct. Everywhere else we call the public host.
+   */
+  private resolveFallbackBaseUrl(): string {
+    if (typeof window === 'undefined') {
+      return HOSTED_API_BASE_URL;
     }
+
+    const host = window.location.hostname;
+    const isLocalDev = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+
+    return isLocalDev ? '' : HOSTED_API_BASE_URL;
   }
 }

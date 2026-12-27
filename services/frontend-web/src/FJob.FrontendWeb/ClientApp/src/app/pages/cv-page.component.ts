@@ -1,67 +1,130 @@
-import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, PLATFORM_ID, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CvStoreService } from '../services/cv-store.service';
-import { AppConfigService } from '../services/app-config.service';
+import { RouterLink } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { CvStoreService } from '../services/cv-store.service';
+import { AppConfigService } from '../services/app-config.service';
 import { AuthService } from '../services/auth.service';
 
 @Component({
   selector: 'app-cv-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
-    <section class="page-section single-column-shell">
-      <div class="luxury-panel page-intro-card">
-        <p class="eyebrow">Hồ sơ ứng tuyển</p>
-        <h1>Quản lý CV — sang trọng và đơn giản</h1>
-        <p class="section-note">Tải lên hoặc dán CV, hệ thống sẽ lưu an toàn và sử dụng khi bạn yêu cầu phân tích AI.
-          Chức năng CV và AI chỉ khả dụng khi bạn đã đăng nhập.</p>
+    <header class="fj-page-head">
+      <div class="fj-page-head__main">
+        <p class="fj-kicker">Hồ sơ ứng tuyển</p>
+        <h1 class="fj-page-title">CV của bạn</h1>
+        <p class="fj-lede">
+          Nội dung CV dùng để đối chiếu kỹ năng với từng tin và gợi ý phần còn thiếu. CV chỉ được lưu trong
+          trình duyệt này, không hiển thị cho nhà tuyển dụng.
+        </p>
       </div>
+    </header>
 
-      <div *ngIf="authService.isAuthenticated(); else loginCTA" class="luxury-panel cv-editor-card">
-        <div class="field file-input-wrapper">
-          <span>Tải lên CV</span>
-          <div class="file-controls">
-            <input #fileInput type="file" accept=".txt,.md,.html,.htm,.json,.rtf,.docx,.pdf" (change)="handleCvFileChange($event)" hidden>
-            <button class="btn btn-secondary file-select-btn" type="button" (click)="fileInput.click()">Chọn tệp</button>
-            <span class="file-name">{{ cvStore.cvFileName() || 'Chưa chọn tệp' }}</span>
+    <div class="fj-split">
+      @if (!authService.isAuthenticated()) {
+        <div class="fj-gate">
+          <p class="fj-kicker">Cần đăng nhập</p>
+          <h2>Đăng nhập để dùng CV và đánh giá AI</h2>
+          <p>
+            FJob yêu cầu tài khoản cho phần đánh giá vì nội dung CV được gửi tới máy chủ để phân tích.
+            Nội dung CV vẫn chỉ nằm trong trình duyệt của bạn, không gắn với hồ sơ tài khoản.
+          </p>
+          <div class="fj-gate__actions">
+            <a class="fj-btn fj-btn--primary" routerLink="/dang-nhap">Đăng nhập</a>
+            <a class="fj-btn" routerLink="/dang-ky">Tạo tài khoản</a>
           </div>
         </div>
-
-        <label class="field">
-          <span>Nội dung CV</span>
-          <textarea
-            name="cvText"
-            rows="16"
-            [(ngModel)]="cvTextDraft"
-            placeholder="Dán nội dung CV tại đây..."></textarea>
-        </label>
-
-        <div class="cv-panel-meta">
-          <span *ngIf="cvStore.cvFileName()">Tệp hiện tại: {{ cvStore.cvFileName() }}</span>
-          <span *ngIf="!cvStore.cvFileName() && cvStore.hasCv()">Đang dùng CV đã nhập thủ công.</span>
-          <span *ngIf="!cvStore.hasCv()">Chưa có CV nào được áp dụng.</span>
-        </div>
-
-        <div class="cv-actions cv-actions-compact">
-          <div class="left-actions">
-            <button class="btn btn-outline" type="button" (click)="clearCv()">Xóa</button>
+      } @else {
+        <section class="fj-editor">
+          <div class="fj-field">
+            <span class="fj-label">Tệp CV</span>
+            <div class="fj-file">
+              <input
+                #cvFileInput
+                type="file"
+                accept=".txt,.md,.html,.htm,.json,.rtf,.docx,.pdf"
+                hidden
+                (change)="handleCvFileChange($event)">
+              <button class="fj-btn fj-btn--sm" type="button" (click)="cvFileInput.click()">Chọn tệp</button>
+              <span class="fj-file__name">
+                {{ cvStore.cvFileName() || 'Chưa chọn tệp — hỗ trợ .pdf, .docx, .txt, .md' }}
+              </span>
+            </div>
+            <span class="fj-hint">FJob đọc chữ từ tệp rồi lưu bản văn bản; tệp gốc không được giữ lại.</span>
           </div>
-          <div class="right-actions">
-            <button class="btn btn-secondary" type="button" (click)="applyCvText()">Lưu</button>
+
+          <label class="fj-field">
+            <span class="fj-label">Nội dung CV</span>
+            <textarea
+              class="fj-textarea"
+              name="cvText"
+              rows="18"
+              [(ngModel)]="cvTextDraft"
+              placeholder="Dán nội dung CV: kinh nghiệm, kỹ năng, học vấn, dự án…"></textarea>
+          </label>
+
+          <div class="fj-editor__foot">
+            <div class="fj-editor__counts">
+              <span>{{ wordCount }} từ</span>
+              <span>{{ cvTextDraft.length }} ký tự</span>
+              <span>{{ cvStore.hasCv() ? 'Đã lưu' : 'Chưa lưu' }}</span>
+            </div>
+
+            <div class="fj-file">
+              @if (cvStore.hasCv()) {
+                <button class="fj-btn fj-btn--sm fj-btn--danger" type="button" (click)="clearCv()">Xoá CV</button>
+              }
+              <button class="fj-btn fj-btn--primary" type="button" (click)="applyCvText()" [disabled]="!cvTextDraft.trim()">
+                Lưu CV
+              </button>
+            </div>
+          </div>
+
+          @if (cvStore.hasCv()) {
+            <p class="fj-hint">
+              CV đã lưu trong trình duyệt này.
+              <a class="fj-link" routerLink="/viec-lam">Đối chiếu với tin đang tuyển →</a>
+            </p>
+          }
+        </section>
+      }
+
+      <aside>
+        <div class="fj-section-head">
+          <h2>Cách FJob dùng CV</h2>
+        </div>
+
+        <div class="fj-aside-notes">
+          <div class="fj-note">
+            <strong>Đối chiếu kỹ năng</strong>
+            <p>
+              FJob so kỹ năng ghi trong tin với nội dung CV và liệt kê những kỹ năng trùng. Phép so khớp
+              chạy ngay trên máy bạn.
+            </p>
+          </div>
+
+          <div class="fj-note">
+            <strong>Góp ý bằng AI</strong>
+            <p>
+              Khi bạn bấm đánh giá một tin, nội dung CV và tin tuyển dụng được gửi tới máy chủ FJob để
+              phân tích điểm mạnh, kỹ năng thiếu và phần nên bổ sung.
+            </p>
+          </div>
+
+          <div class="fj-note">
+            <strong>Không phải đơn ứng tuyển</strong>
+            <p>
+              CV không được gửi cho nhà tuyển dụng. Mọi ứng tuyển diễn ra trên trang gốc của tin tuyển
+              dụng.
+            </p>
           </div>
         </div>
-      </div>
-
-      <ng-template #loginCTA>
-        <div class="luxury-panel cv-editor-card">
-          <p>Vui lòng đăng nhập để sử dụng chức năng CV và AI.</p>
-          <a class="btn btn-primary" routerLink="/dang-nhap">Đăng nhập</a>
-        </div>
-      </ng-template>
-    </section>
+      </aside>
+    </div>
   `
 })
 export class CvPageComponent {
@@ -69,6 +132,7 @@ export class CvPageComponent {
   protected readonly configService = inject(AppConfigService);
   protected readonly http = inject(HttpClient);
   protected readonly authService = inject(AuthService);
+
   protected cvTextDraft = '';
 
   private readonly platformId = inject(PLATFORM_ID);
@@ -80,10 +144,16 @@ export class CvPageComponent {
     }
   }
 
+  protected get wordCount(): number {
+    const trimmed = this.cvTextDraft.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+  }
+
   protected async handleCvFileChange(event: Event): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) {
       return;
     }
+
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) {
@@ -99,13 +169,13 @@ export class CvPageComponent {
         ? { headers: new HttpHeaders({ Authorization: `Bearer ${this.authService.getAccessToken()}` }) }
         : {};
 
-      const resp = await firstValueFrom(this.http.post<any>(
+      const response = await firstValueFrom(this.http.post<{ text?: string }>(
         `${this.configService.snapshot.apiGatewayBaseUrl}/api/uploads/parse-cv`,
         form,
         headers
       ));
 
-      const text = resp?.text ?? '';
+      const text = response?.text ?? '';
       if (text) {
         this.cvTextDraft = text;
         this.cvStore.apply(text, name);
@@ -116,6 +186,8 @@ export class CvPageComponent {
     } catch {
       this.cvTextDraft = await file.text();
       this.cvStore.apply(this.cvTextDraft, name);
+    } finally {
+      input.value = '';
     }
   }
 
